@@ -3,12 +3,21 @@ const LIMITES = {
   nombreMin: 2,
   nombreMax: 100,
   precioMax: 99999999.99, // DECIMAL(10,2)
-  descripcionMax: 1000
+  descripcionMax: 1000,
+  imagenMax: 500
 };
 
 // Devuelve el id como número entero positivo, o null si no es válido.
 function leerId(valor) {
   return /^[1-9][0-9]{0,8}$/.test(String(valor)) ? Number(valor) : null;
+}
+
+function esHttps(valor) {
+  try {
+    return new URL(valor).protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 // Revisa el cuerpo de la petición. Con parcial = true (actualizar) solo valida los campos enviados.
@@ -53,6 +62,27 @@ function validarProducto(cuerpo, { parcial = false } = {}) {
       errores.descripcion = `La descripción admite máximo ${LIMITES.descripcionMax} caracteres`;
     } else {
       datos.descripcion = body.descripcion.trim() || null;
+    }
+  }
+
+  if (!parcial || body.categoryId !== undefined) {
+    if (body.categoryId === undefined || body.categoryId === null || body.categoryId === '') {
+      errores.categoryId = 'La categoría es requerida';
+    } else if (!Number.isInteger(body.categoryId) || body.categoryId < 1) {
+      errores.categoryId = 'La categoría no es válida';
+    } else {
+      datos.categoryId = body.categoryId;
+    }
+  }
+
+  if (body.imageUrl !== undefined && body.imageUrl !== null) {
+    const url = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : null;
+    if (url === '') {
+      datos.imageUrl = null;
+    } else if (url === null || url.length > LIMITES.imagenMax || !esHttps(url)) {
+      errores.imageUrl = `La imagen debe ser una dirección https de máximo ${LIMITES.imagenMax} caracteres`;
+    } else {
+      datos.imageUrl = url;
     }
   }
 

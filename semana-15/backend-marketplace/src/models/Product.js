@@ -25,6 +25,15 @@ const Product = sequelize.define('Product', {
   descripcion: {
     type: DataTypes.TEXT,
     allowNull: true
+  },
+  // Tarea: categoría e imagen. Admiten null para no romper los productos que ya existían.
+  categoryId: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  imageUrl: {
+    type: DataTypes.STRING(500),
+    allowNull: true
   }
 }, {
   tableName: 'products',

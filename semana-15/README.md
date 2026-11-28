@@ -12,8 +12,8 @@
 ## Contenido
 | Proyecto | Tipo | Descripción |
 |---|---|---|
-| [`backend-marketplace`](backend-marketplace) | Laboratorio | API REST de productos con Express 5, Sequelize y MySQL |
-| [`frontend-marketplace`](frontend-marketplace) | Laboratorio | Catálogo, detalle y administración de productos en Next.js |
+| [`backend-marketplace`](backend-marketplace) | Laboratorio y Tarea | API REST de productos con Express 5, Sequelize y MySQL; en la tarea, usuarios, roles, categorías y CORS |
+| [`frontend-marketplace`](frontend-marketplace) | Laboratorio y Tarea | Catálogo, detalle y administración en Next.js; en la tarea, login, registro, middleware y filtro por categorías |
 
 Stack: **Express 5 · Sequelize 6 · MySQL · Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS 4**.
 
@@ -85,3 +85,76 @@ npm run dev
 | Validación en el navegador | <img src="capturas/09_admin_validacion.png" width="440"> |
 | Producto eliminado | <img src="capturas/10_admin_eliminar.png" width="440"> |
 | Producto que no existe | <img src="capturas/11_producto_no_encontrado.png" width="440"> |
+
+---
+
+## Tarea · Autenticación, categorías, despliegue y CORS
+
+### Qué se implementó
+| Requerimiento | Qué se hizo | Archivos |
+|---|---|---|
+| **Usuarios y roles** | Tablas `users` y `roles` (`ADMIN`, `CUSTOMER`), contraseñas con bcrypt y sesión con JWT de 2 horas. El registro público siempre crea clientes | `models/User.js`, `models/Role.js`, `controllers/auth.controller.js` |
+| **Rutas según rol (backend)** | `autenticar` revisa el token y `autorizar` el rol: 401 sin sesión y 403 sin permiso | `middlewares/auth.js`, `routes/` |
+| **Login y registro (frontend)** | Páginas `/login` y `/register` con errores por campo | `app/login`, `app/register` |
+| **Middleware de rutas** | Matriz de la tarea; sin sesión envía al login y vuelve a la página pedida | `src/proxy.ts` |
+| **Categorías e imágenes** | Tabla `categories`; `categoryId` e `imageUrl` en `products` | `models/Category.js`, `models/Product.js` |
+| **Filtro por categorías** | Botones en el inicio que consultan `/api/products?category=id` | `app/page.tsx` |
+| **CORS** | Solo los dominios de la variable `CORS_ORIGIN` | `app.js`, `config/env.js` |
+| **Datos iniciales** | `npm run seed` crea categorías, productos con imagen y los dos usuarios de prueba | `seed.js`, `seed-data.js` |
+
+### Matriz de rutas
+| Rol | Páginas |
+|---|---|
+| CUSTOMER | `/`, `/products/[id]` |
+| ADMIN | `/`, `/products/[id]`, `/admin` |
+
+> Desde Next.js 16 el archivo `middleware.ts` se llama **`proxy.ts`**.
+
+### Endpoints
+| Método | Ruta | Quién |
+|---|---|---|
+| POST | `/api/auth/register` | Público (crea un cliente) |
+| POST | `/api/auth/login` | Público |
+| GET | `/api/auth/me` | Con sesión |
+| GET | `/api/categories` | Con sesión |
+| GET | `/api/products`, `/api/products/:id` | Cliente y administrador (filtro `?category=`) |
+| POST, PUT, DELETE | `/api/products` | Solo administrador |
+
+### Validación
+| Dónde | Qué se revisa |
+|---|---|
+| Navegador | Campos obligatorios, formato de correo, largos, contraseña con letras y números, confirmación, categoría e imagen `https` |
+| Servidor | Todo lo anterior otra vez, tipos de datos, que la categoría exista, correo repetido (409) y que el rol no se pueda elegir al registrarse |
+
+### Seguridad
+- El token se guarda en una cookie para que el middleware pueda leerlo; **quien decide los permisos es el backend** en cada petición.
+- El middleware valida el token contra `/api/auth/me`, así el frontend no necesita el secreto.
+- El login responde igual si el correo no existe o la contraseña está mal.
+- Los índices únicos tienen nombre fijo: con `unique` en el campo, `sync({ alter: true })` crea un índice nuevo en cada arranque.
+
+### Variables de entorno
+| Dónde | Variables |
+|---|---|
+| Backend (Render) | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ORIGIN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CUSTOMER_EMAIL`, `CUSTOMER_PASSWORD` |
+| Frontend (Vercel) | `NEXT_PUBLIC_API_URL` |
+
+### Capturas
+| Qué muestra | Captura |
+|---|---|
+| Inicio de sesión | <img src="capturas/12_login.png" width="440"> |
+| Contraseña incorrecta | <img src="capturas/13_login_incorrecto.png" width="440"> |
+| Validación del registro | <img src="capturas/14_registro_validacion.png" width="440"> |
+| Correo repetido | <img src="capturas/15_registro_repetido.png" width="440"> |
+| Registro correcto | <img src="capturas/16_registro_exitoso.png" width="440"> |
+| Inicio como cliente | <img src="capturas/17_cliente_inicio.png" width="440"> |
+| Filtro por categoría | <img src="capturas/18_filtro_categoria.png" width="440"> |
+| Detalle como cliente | <img src="capturas/19_cliente_detalle.png" width="440"> |
+| Cliente sin permiso para `/admin` | <img src="capturas/20_cliente_sin_permiso.png" width="440"> |
+| Administración | <img src="capturas/21_admin.png" width="440"> |
+| Producto con categoría e imagen | <img src="capturas/22_admin_formulario.png" width="440"> |
+| Producto creado | <img src="capturas/23_admin_creado.png" width="440"> |
+| Inicio como administrador | <img src="capturas/24_admin_inicio.png" width="440"> |
+| Vista en celular | <img src="capturas/25_movil.png" width="220"> |
+| Permisos en la API | <img src="capturas/26_permisos_api.png" width="440"> |
+| CORS | <img src="capturas/27_cors.png" width="440"> |
+| Tablas y datos | <img src="capturas/28_tablas.png" width="440"> |

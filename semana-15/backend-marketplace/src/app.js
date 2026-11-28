@@ -1,14 +1,21 @@
 const express = require('express');
 const cors = require('cors');
+const { CORS_ORIGINS } = require('./config/env');
 const productsRouter = require('./routes/products');
+const categoriesRouter = require('./routes/categories');
+const authRouter = require('./routes/auth');
 
 const app = express();
+app.disable('x-powered-by');
 
 // Middlewares
-app.use(cors());
+// CORS: solo el frontend autorizado (variable CORS_ORIGIN) puede llamar a la API desde el navegador
+app.use(cors({ origin: CORS_ORIGINS }));
 app.use(express.json({ limit: '10kb' }));
 
 // Rutas
+app.use('/api/auth', authRouter);
+app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
 
 // Ruta raíz

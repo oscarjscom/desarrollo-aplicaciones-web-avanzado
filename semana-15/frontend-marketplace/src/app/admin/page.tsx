@@ -1,19 +1,35 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Product, ApiResponse } from '@/types/product';
+import { Category, Product, ApiResponse } from '@/types/product';
+import ProductImage from '@/components/ProductImage';
+import { CLASE_CAMPO as CAMPO } from '@/components/Campo';
+import { API_URL } from '@/lib/api';
+import { borrarToken, leerToken } from '@/lib/auth-client';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+const FORM_VACIO = { nombre: '', precio: '', descripcion: '', categoryId: '', imageUrl: '' };
 
-const FORM_VACIO = { nombre: '', precio: '', descripcion: '' };
-
-const CAMPO =
-  'w-full px-3 py-2 border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900';
+// Cada petición lleva el token; si la sesión venció se vuelve al login
+async function pedir<T>(ruta: string, opciones: RequestInit = {}) {
+  const res = await fetch(`${API_URL}${ruta}`, {
+    ...opciones,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${leerToken()}` },
+  });
+  if (res.status === 401) {
+    borrarToken();
+    // Recarga completa a propósito: la sesión cambió y el servidor debe volver a leer la cookie
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/login?next=/admin');
+  }
+  const data: ApiResponse<T> = await res.json();
+  return { ok: res.ok, data };
+}
 
 type Aviso = { tipo: 'ok' | 'error'; texto: string } | null;
 
 export default function AdminPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState(FORM_VACIO);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -21,9 +37,12 @@ export default function AdminPage() {
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch(`${API_URL}/products`);
-      const data: ApiResponse<Product[]> = await res.json();
-      if (data.success) setProducts(data.data);
+      const [productos, categorias] = await Promise.all([
+        pedir<Product[]>('/products'),
+        pedir<Category[]>('/categories'),
+      ]);
+      if (productos.ok) setProducts(productos.data.data);
+      if (categorias.ok) setCategories(categorias.data.data);
     } catch (error) {
       console.error('Error:', error);
       setAviso({ tipo: 'error', texto: 'No se pudo conectar con el backend' });
@@ -47,25 +66,32 @@ export default function AdminPage() {
       return;
     }
 
-    const url = editingId
-      ? `${API_URL}/products/${editingId}`
-      : `${API_URL}/products`;
+    if (!formData.categoryId) {
+      setAviso({ tipo: 'error', texto: 'Elige una categoría' });
+      return;
+    }
+    if (formData.imageUrl && !formData.imageUrl.trim().startsWith('https://')) {
+      setAviso({ tipo: 'error', texto: 'La dirección de la imagen debe empezar con https://' });
+      return;
+    }
+
+    const ruta = editingId ? `/products/${editingId}` : '/products';
     const method = editingId ? 'PUT' : 'POST';
 
     try {
-      const res = await fetch(url, {
+      const { ok, data } = await pedir<Product | null>(ruta, {
         method,
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nombre: formData.nombre.trim(),
           precio: parseFloat(formData.precio),
           descripcion: formData.descripcion.trim(),
+          categoryId: Number(formData.categoryId),
+          imageUrl: formData.imageUrl.trim(),
         }),
       });
-      const data: ApiResponse<Product | null> = await res.json();
-      setAviso({ tipo: res.ok ? 'ok' : 'error', texto: data.message });
+      setAviso({ tipo: ok ? 'ok' : 'error', texto: data.message });
 
-      if (res.ok) {
+      if (ok) {
         setFormData(FORM_VACIO);
         setEditingId(null);
         fetchProducts();
@@ -81,6 +107,8 @@ export default function AdminPage() {
       nombre: product.nombre,
       precio: product.precio.toString(),
       descripcion: product.descripcion || '',
+      categoryId: product.categoryId ? String(product.categoryId) : '',
+      imageUrl: product.imageUrl || '',
     });
     setEditingId(product.id);
     setAviso(null);
@@ -90,12 +118,9 @@ export default function AdminPage() {
     if (!confirm('¿Estás seguro?')) return;
 
     try {
-      const res = await fetch(`${API_URL}/products/${id}`, {
-        method: 'DELETE',
-      });
-      const data: ApiResponse<null> = await res.json();
-      setAviso({ tipo: res.ok ? 'ok' : 'error', texto: data.message });
-      if (res.ok) fetchProducts();
+      const { ok, data } = await pedir<null>(`/products/${id}`, { method: 'DELETE' });
+      setAviso({ tipo: ok ? 'ok' : 'error', texto: data.message });
+      if (ok) fetchProducts();
     } catch (error) {
       console.error('Error:', error);
       setAviso({ tipo: 'error', texto: 'No se pudo conectar con el backend' });
@@ -180,6 +205,47 @@ export default function AdminPage() {
               </div>
 
               <div>
+                <label htmlFor="categoryId" className="block text-sm font-medium text-gray-700 mb-1">
+                  Categoría
+                </label>
+                <select
+                  id="categoryId"
+                  required
+                  value={formData.categoryId}
+                  onChange={(e) =>
+                    setFormData({ ...formData, categoryId: e.target.value })
+                  }
+                  className={`${CAMPO} bg-white`}
+                >
+                  <option value="">Elige una categoría</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="imageUrl" className="block text-sm font-medium text-gray-700 mb-1">
+                  Imagen (dirección https)
+                </label>
+                <input
+                  id="imageUrl"
+                  type="url"
+                  pattern="https://.+"
+                  maxLength={500}
+                  placeholder="https://images.unsplash.com/…"
+                  value={formData.imageUrl}
+                  onChange={(e) =>
+                    setFormData({ ...formData, imageUrl: e.target.value })
+                  }
+                  className={CAMPO}
+                />
+                {formData.imageUrl.startsWith('https://') && (
+                  <ProductImage src={formData.imageUrl} alt="Vista previa" className="mt-2 aspect-video rounded-md" />
+                )}
+              </div>
+
+              <div>
                 <label htmlFor="descripcion" className="block text-sm font-medium text-gray-700 mb-1">
                   Descripción
                 </label>
@@ -225,6 +291,9 @@ export default function AdminPage() {
                     Nombre
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
+                    Categoría
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
                     Precio
                   </th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
@@ -236,7 +305,13 @@ export default function AdminPage() {
                 {products.map((product) => (
                   <tr key={product.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 text-sm text-gray-900">
-                      {product.nombre}
+                      <div className="flex items-center gap-3">
+                        <ProductImage src={product.imageUrl} alt="" className="size-12 shrink-0 rounded-md" />
+                        {product.nombre}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {product.category?.nombre ?? '—'}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">
                       S/ {Number(product.precio).toFixed(2)}
